@@ -16,7 +16,7 @@
                 class="appHeader"
                 design="Transparent"
             >
-                <!-- App Title -->
+               
                 <HBox
                     alignItems="Center"
                     class="appTitleContainer"

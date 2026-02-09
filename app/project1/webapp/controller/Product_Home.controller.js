@@ -3,19 +3,35 @@ sap.ui.define([
     "sap/ui/model/json/JSONModel",
     "sap/m/MessageToast",
     "sap/m/MessageBox",
-    "sap/ui/core/Fragment"
-], function (Controller, JSONModel, MessageToast, MessageBox, Fragment) {
+    "sap/ui/core/Fragment",
+    "sap/ui/model/Filter",
+    "sap/ui/model/FilterOperator",
+    "sap/ui/model/Sorter"
+], function (
+    Controller,
+    JSONModel,
+    MessageToast,
+    MessageBox,
+    Fragment,
+    Filter,
+    FilterOperator,
+    Sorter
+) {
     "use strict";
 
-    return Controller.extend("project1.controller.Product_Home", {
+    return Controller.extend("productapp.controller.Product_Home", {
+
         onInit: function () {
-            const oViewState = new sap.ui.model.json.JSONModel({
+            this.getView().setModel(new JSONModel({
                 showProducts: true,
                 showSuppliers: false
-            });
+            }), "viewState");
 
-            this.getView().setModel(oViewState, "viewState");
+            this._bDescending = false;
         },
+
+        /* ===================== View Switch ===================== */
+
         onShowProducts: function () {
             const oVM = this.getView().getModel("viewState");
             oVM.setProperty("/showProducts", true);
@@ -28,72 +44,60 @@ sap.ui.define([
             oVM.setProperty("/showSuppliers", true);
         },
 
+        /* ===================== Search ===================== */
+
         onSearch: function (oEvent) {
             const sQuery = oEvent.getSource().getValue();
-            const oTable = this.byId("productTable");
-            const oBinding = oTable.getBinding("items");
-            const oTable2 = this.byId("supplierTable");
-            const oBinding2 = oTable2.getBinding("items");
+            const aFilters = sQuery
+                ? [new Filter("name", FilterOperator.Contains, sQuery)]
+                : [];
 
-            if (sQuery) {
-                const oFilter = new sap.ui.model.Filter("name",
-                    sap.ui.model.FilterOperator.Contains,
-                    sQuery);
-
-                oBinding.filter([oFilter]);
-                oBinding2.filter([oFilter]);
-            } else {
-
-                oBinding.filter([]);
-                oBinding2.filter([]);
-            }
+            this.byId("productTable")?.getBinding("items")?.filter(aFilters);
+            this.byId("supplierTable")?.getBinding("items")?.filter(aFilters);
         },
+
+        /* ===================== Sort ===================== */
 
         onSort: function () {
-            const oTable = this.byId("productTable");
-            const oBinding = oTable.getBinding("items");
             this._bDescending = !this._bDescending;
-            oBinding.sort(
-                new sap.ui.model.Sorter("price", this._bDescending)
-            );
+
+            this.byId("productTable")
+                .getBinding("items")
+                .sort(new Sorter("price", this._bDescending));
         },
 
-        onAvatarPress: function (oEvent) {
-            const oView = this.getView();
+        /* ===================== Avatar / Profile ===================== */
 
+        onAvatarPress: async function (oEvent) {
             if (!this._oProfilePopover) {
-                Fragment.load({
-                    id: oView.getId(),
-                    name: "project1.view.fragment.ProfilePopover",
+                this._oProfilePopover = await Fragment.load({
+                    id: this.getView().getId(),
+                    name: "productapp.view.fragment.ProfilePopover",
                     controller: this
-                }).then((oPopover) => {
-                    this._oProfilePopover = oPopover;
-                    oView.addDependent(oPopover);
-                    oPopover.openBy(oEvent.getSource());
                 });
-            } else {
-                this._oProfilePopover.openBy(oEvent.getSource());
+                this.getView().addDependent(this._oProfilePopover);
             }
+            this._oProfilePopover.openBy(oEvent.getSource());
         },
 
         onLogoutPress: function () {
             this._oProfilePopover?.close();
-            MessageToast.show("😭");
+            MessageToast.show("Logged out");
         },
 
-        onCreateSupplier: function () {
-            const oView = this.getView();
+        /* ===================== Create Supplier ===================== */
 
+        onCreateSupplier: async function () {
             if (!this._oSupplierDialog) {
-                this._oSupplierDialog = sap.ui.xmlfragment(
-                    oView.getId(),
-                    "project1.view.fragment.CreateSupplier",
-                    this
-                );
-                oView.addDependent(this._oSupplierDialog);
+                this._oSupplierDialog = await Fragment.load({
+                    id: this.getView().getId(),
+                    name: "productapp.view.fragment.CreateSupplier",
+                    controller: this
+                });
+                this.getView().addDependent(this._oSupplierDialog);
             }
 
-            oView.setModel(new JSONModel({
+            this.getView().setModel(new JSONModel({
                 name: "",
                 email: "",
                 phone: "",
@@ -102,14 +106,14 @@ sap.ui.define([
                 country: "",
                 supplierCode: "",
                 rating: null,
-                active: "true"
+                active: true
             }), "formData");
 
             this.byId("saveSupplierBtn").setEnabled(true);
             this._oSupplierDialog.open();
         },
 
-        onSaveSupplier: function () {
+        onSaveSupplier: async function () {
             const oView = this.getView();
             const oSaveBtn = this.byId("saveSupplierBtn");
 
@@ -118,56 +122,49 @@ sap.ui.define([
             oSaveBtn.setEnabled(false);
             oView.setBusy(true);
 
-            const oPayload = oView.getModel("formData").getData();
-            oPayload.active = oPayload.active === "true";
+            try {
+                const oPayload = oView.getModel("formData").getData();
 
-            oView.getModel()
-                .bindList("/Suppliers")
-                .create(oPayload)
-                .created()
-                .then(() => {
-                    MessageToast.show("Supplier created successfully!");
-                    this._oSupplierDialog.close();
-                })
-                .catch(() => {
-                    MessageToast.show("Error while creating supplier");
-                    oSaveBtn.setEnabled(true);
-                })
-                .finally(() => oView.setBusy(false));
+                await oView.getModel()
+                    .bindList("/Suppliers")
+                    .create(oPayload)
+                    .created();
+
+                MessageToast.show("Supplier created");
+                this.byId("supplierTable").getBinding("items").refresh();
+                this._oSupplierDialog.close();
+            } catch {
+                MessageBox.error("Supplier creation failed");
+                oSaveBtn.setEnabled(true);
+            } finally {
+                oView.setBusy(false);
+            }
         },
 
         onCancelSupplier: function () {
-            this._oSupplierDialog.close();
+            this._oSupplierDialog?.close();
         },
 
-        onCreateProduct: function () {
-            const oView = this.getView();
+        /* ===================== Create Product ===================== */
 
+        onCreateProduct: async function () {
             if (!this._oProductDialog) {
-                this._oProductDialog = sap.ui.xmlfragment(
-                    oView.getId(),
-                    "project1.view.fragment.CreateProduct",
-                    this
-                );
-                oView.addDependent(this._oProductDialog);
+                this._oProductDialog = await Fragment.load({
+                    id: this.getView().getId(),
+                    name: "productapp.view.fragment.CreateProduct",
+                    controller: this
+                });
+                this.getView().addDependent(this._oProductDialog);
             }
 
-            oView.setModel(new JSONModel({
+            this.getView().setModel(new JSONModel({
                 name: "",
                 description: "",
                 price: null,
                 currency: "INR",
-                discount: null,
-                taxRate: null,
                 stock: null,
-                minStock: null,
                 status: "Active",
-                category: "",
-                brand: "",
-                sku: "",
                 imageUrl: "",
-                releaseDate: null,
-                supplierName: "",
                 supplier_ID: null
             }), "productForm");
 
@@ -177,13 +174,11 @@ sap.ui.define([
 
         onSupplierSelected: function (oEvent) {
             const oItem = oEvent.getParameter("selectedItem");
-            const oModel = this.getView().getModel("productForm");
-
-            oModel.setProperty("/supplierName", oItem.getText());
-            oModel.setProperty("/supplier_ID", oItem.getKey());
+            this.getView().getModel("productForm")
+                .setProperty("/supplier_ID", oItem.getKey());
         },
 
-        onSaveProduct: function () {
+        onSaveProduct: async function () {
             const oView = this.getView();
             const oSaveBtn = this.byId("saveProductBtn");
 
@@ -192,76 +187,71 @@ sap.ui.define([
             oSaveBtn.setEnabled(false);
             oView.setBusy(true);
 
-            const oPayload = oView.getModel("productForm").getData();
-            delete oPayload.supplierName;
+            try {
+                const oPayload = oView.getModel("productForm").getData();
 
-            oView.getModel()
-                .bindList("/Products")
-                .create(oPayload)
-                .created()
-                .then(() => {
-                    MessageToast.show("Product created successfully!");
-                    this._oProductDialog.close();
-                })
-                .catch(() => {
-                    MessageToast.show("Error creating product");
-                    oSaveBtn.setEnabled(true);
-                })
-                .finally(() => oView.setBusy(false));
+                await oView.getModel()
+                    .bindList("/Products")
+                    .create(oPayload)
+                    .created();
+
+                MessageToast.show("Product created");
+                this.byId("productTable").getBinding("items").refresh();
+                this._oProductDialog.close();
+            } catch {
+                MessageBox.error("Product creation failed");
+                oSaveBtn.setEnabled(true);
+            } finally {
+                oView.setBusy(false);
+            }
         },
 
         onCancelProduct: function () {
-            this._oProductDialog.close();
+            this._oProductDialog?.close();
         },
+
+        /* ===================== Delete ===================== */
 
         onDeleteProduct: function (oEvent) {
             const oCtx = oEvent.getSource().getParent().getBindingContext();
             if (!oCtx) return;
 
-            MessageBox.confirm("Delete this product?", {
-                onClose: (sAction) => {
+            MessageBox.confirm("Delete product?", {
+                onClose: async (sAction) => {
                     if (sAction === MessageBox.Action.OK) {
-                        oCtx.delete()
-                            .then(() => MessageToast.show("Product deleted"))
-                            .catch(() => MessageBox.error("Delete failed"));
+                        await oCtx.delete();
+                        MessageToast.show("Product deleted");
                     }
                 }
             });
         },
+
         onDeleteSupplier: function (oEvent) {
             const oCtx = oEvent.getSource().getParent().getBindingContext();
             if (!oCtx) return;
 
-            MessageBox.confirm("Delete this Supplier?", {
-                onClose: (sAction) => {
+            MessageBox.confirm("Delete supplier?", {
+                onClose: async (sAction) => {
                     if (sAction === MessageBox.Action.OK) {
-                        oCtx.delete()
-                            .then(() => MessageToast.show("Supplier deleted"))
-                            .catch(() => MessageBox.error("Supplier failed"));
+                        await oCtx.delete();
+                        MessageToast.show("Supplier deleted");
                     }
                 }
             });
         },
+
+        /* ===================== Navigation ===================== */
+
         onPress: function (oEvent) {
-            const sProductId = oEvent.getSource()
-                .getBindingContext()
-                .getProperty("ID");
-
-            this.getOwnerComponent()
-                .getRouter()
-                .navTo("RouteProductObject", { productId: sProductId });
+            const sId = oEvent.getSource().getBindingContext().getProperty("ID");
+            this.getOwnerComponent().getRouter()
+                .navTo("RouteProductObject", { productId: sId });
         },
+
         onSupplierPress: function (oEvent) {
-            const sSupplierId = oEvent.getSource()
-                .getBindingContext()
-                .getProperty("ID");
-
-            this.getOwnerComponent()
-                .getRouter()
-                .navTo("RouteSupplierObject", {
-                    supplierId: sSupplierId
-                });
+            const sId = oEvent.getSource().getBindingContext().getProperty("ID");
+            this.getOwnerComponent().getRouter()
+                .navTo("RouteSupplierObject", { supplierId: sId });
         }
-
     });
 });
