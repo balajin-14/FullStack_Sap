@@ -4,7 +4,7 @@ sap.ui.define([
 ], function (Controller, MessageBox) {
     "use strict";
 
-    return Controller.extend("productapp.controller.Supplier_Object", {
+    return Controller.extend("project1.controller.Supplier_Object", {
 
         onInit: function () {
             this._oRouter = this.getOwnerComponent().getRouter();

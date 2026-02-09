@@ -19,7 +19,7 @@ sap.ui.define([
 ) {
     "use strict";
 
-    return Controller.extend("productapp.controller.Product_Home", {
+    return Controller.extend("project1.controller.Product_Home", {
 
         onInit: function () {
             this.getView().setModel(new JSONModel({
@@ -72,7 +72,7 @@ sap.ui.define([
             if (!this._oProfilePopover) {
                 this._oProfilePopover = await Fragment.load({
                     id: this.getView().getId(),
-                    name: "productapp.view.fragment.ProfilePopover",
+                    name: "project1.view.fragment.ProfilePopover",
                     controller: this
                 });
                 this.getView().addDependent(this._oProfilePopover);
@@ -91,7 +91,7 @@ sap.ui.define([
             if (!this._oSupplierDialog) {
                 this._oSupplierDialog = await Fragment.load({
                     id: this.getView().getId(),
-                    name: "productapp.view.fragment.CreateSupplier",
+                    name: "project1.view.fragment.CreateSupplier",
                     controller: this
                 });
                 this.getView().addDependent(this._oSupplierDialog);
@@ -151,7 +151,7 @@ sap.ui.define([
             if (!this._oProductDialog) {
                 this._oProductDialog = await Fragment.load({
                     id: this.getView().getId(),
-                    name: "productapp.view.fragment.CreateProduct",
+                    name: "project1.view.fragment.CreateProduct",
                     controller: this
                 });
                 this.getView().addDependent(this._oProductDialog);
